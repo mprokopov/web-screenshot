@@ -78,10 +78,10 @@ function createApp({ guard, renderer, config, log = console }) {
             }
             return res.send(png);
         } catch (e) {
-            // Query strings and credentials can carry tokens, and puppeteer
-            // messages embed the full URL: log origin + path and the error code only.
+            // Paths, query strings and credentials can carry tokens, and
+            // puppeteer messages embed the full URL: log origin and error code only.
             const reason = (/net::ERR_[A-Z_]+/.exec(e.message) || [e.blocked ? 'blocked' : e.name])[0];
-            log.error(`render failed for ${url.origin}${url.pathname}: ${reason}`);
+            log.error(`render failed for ${url.origin}: ${reason}`);
             if (e.blocked) return res.status(403).type('text').send('target not allowed');
             return res.status(502).type('text').send('could not render the requested page');
         } finally {

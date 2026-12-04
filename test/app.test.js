@@ -107,15 +107,15 @@ test('render failures do not leak details and release the slot', async (t) => {
     const { server, base } = await startApp(renderer, { maxConcurrentRenders: 1 }, { error: (m) => logged.push(m) });
     t.after(() => server.close());
     for (let i = 0; i < 3; i++) {
-        const r = await fetch(base + q('https://user:pw@public.example/p?token=abc123'), { redirect: 'manual' });
+        const r = await fetch(base + q('https://user:pw@public.example/s3cr3t-path-token?token=abc123'), { redirect: 'manual' });
         assert.equal(r.status, 502);
         const body = await r.text();
         assert.doesNotMatch(body, /SECRET|token|ERR_/);
     }
-    // Logs keep the error code and origin+path, never query strings or credentials.
+    // Logs keep the error code and origin only: no path, query or credentials.
     assert.equal(logged.length, 3);
     for (const line of logged) {
-        assert.equal(line, 'render failed for https://public.example/p: net::ERR_SECRET_INTERNAL_DETAIL');
+        assert.equal(line, 'render failed for https://public.example: net::ERR_SECRET_INTERNAL_DETAIL');
     }
 });
 
