@@ -56,8 +56,8 @@ and keep the image up to date (Chromium is the largest attack surface).
 
 The image enables Chromium's own sandbox by default (`CHROME_SANDBOX=true`). Debian's
 Chromium builds the sandbox from user namespaces, which Docker's default seccomp profile
-blocks. Run the container with the bundled profile (Docker's default profile plus
-`clone`/`clone3`/`unshare`):
+blocks. Run the container with the bundled profile (Docker's default profile, plus
+`clone`/`unshare` limited to user, PID and network namespaces):
 
 ```
 docker run -d --name web-screenshot -p 2341:2341 \
