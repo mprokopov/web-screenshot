@@ -75,7 +75,7 @@ public class StressTest {
  
 		MyRunnable(String url) {
 			try {
-				if (!url.startsWith(SERVER)) url = SERVER+"/?url="+URLEncoder.encode(url,"UTF-8");
+				if (!url.startsWith(SERVER)) url = SERVER+"/screenshot?url="+URLEncoder.encode(url,"UTF-8");
 			} catch (Exception e) {};
 			this.url = url;
 		}
