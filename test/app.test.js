@@ -21,8 +21,8 @@ async function png(width = 1024, height = 768) {
     return sharp({ create: { width, height, channels: 3, background: '#336699' } }).png().toBuffer();
 }
 
-async function startApp(renderer, overrides = {}) {
-    const app = createApp({ guard, renderer, config: { ...config, ...overrides }, log: silentLog });
+async function startApp(renderer, overrides = {}, log = silentLog) {
+    const app = createApp({ guard, renderer, config: { ...config, ...overrides }, log });
     const server = await new Promise((resolve) => { const s = app.listen(0, '127.0.0.1', () => resolve(s)); });
     const base = `http://127.0.0.1:${server.address().port}`;
     return { server, base };
@@ -102,14 +102,20 @@ test('screenshot endpoint', async (t) => {
 });
 
 test('render failures do not leak details and release the slot', async (t) => {
-    const renderer = { render: async () => { throw new RenderError('net::ERR_SECRET_INTERNAL_DETAIL at 10.0.0.7'); } };
-    const { server, base } = await startApp(renderer, { maxConcurrentRenders: 1 });
+    const renderer = { render: async (u) => { throw new RenderError(`net::ERR_SECRET_INTERNAL_DETAIL at ${u}`); } };
+    const logged = [];
+    const { server, base } = await startApp(renderer, { maxConcurrentRenders: 1 }, { error: (m) => logged.push(m) });
     t.after(() => server.close());
     for (let i = 0; i < 3; i++) {
-        const r = await fetch(base + q('https://public.example/'), { redirect: 'manual' });
+        const r = await fetch(base + q('https://user:pw@public.example/p?token=abc123'), { redirect: 'manual' });
         assert.equal(r.status, 502);
         const body = await r.text();
-        assert.doesNotMatch(body, /SECRET|10\.0\.0\.7|ERR_/);
+        assert.doesNotMatch(body, /SECRET|token|ERR_/);
+    }
+    // Logs keep the error code and origin+path, never query strings or credentials.
+    assert.equal(logged.length, 3);
+    for (const line of logged) {
+        assert.equal(line, 'render failed for https://public.example/p: net::ERR_SECRET_INTERNAL_DETAIL');
     }
 });
 
