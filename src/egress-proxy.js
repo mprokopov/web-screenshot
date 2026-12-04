@@ -29,7 +29,12 @@ function parseAuthority(authority) {
     return { host: m[1], port };
 }
 
-function createEgressProxy({ guard, log = () => {} }) {
+// timeoutMs: hard deadline for a forwarded HTTP exchange and idle timeout
+// for CONNECT tunnels, so a stalled upstream can never pin sockets after the
+// browser has given up on the request.
+function createEgressProxy({ guard, log = () => {}, timeoutMs = 30000 }) {
+    const tunnels = new Set();
+
     const server = http.createServer(async (req, res) => {
         let target;
         try {
@@ -55,6 +60,8 @@ function createEgressProxy({ guard, log = () => {} }) {
         const headers = { ...req.headers, host: target.host };
         for (const h of HOP_BY_HOP) delete headers[h];
 
+        if (res.destroyed) return; // browser gave up while we were resolving
+
         const upstream = http.request({
             host: addr.address,
             family: addr.family,
@@ -68,10 +75,27 @@ function createEgressProxy({ guard, log = () => {} }) {
             for (const h of HOP_BY_HOP) delete resHeaders[h];
             res.writeHead(upRes.statusCode, resHeaders);
             upRes.pipe(res);
+            // Upstream aborted mid-body: don't hand the browser a truncated
+            // response that looks complete.
+            upRes.on('aborted', () => res.destroy());
+            upRes.on('error', () => res.destroy());
         });
+
+        const deadline = setTimeout(() => {
+            upstream.destroy(new Error('upstream deadline exceeded'));
+        }, timeoutMs);
+        const finish = () => clearTimeout(deadline);
+
         upstream.on('error', () => {
-            if (!res.headersSent) res.writeHead(502);
-            res.end();
+            finish();
+            if (res.headersSent) res.destroy();
+            else res.writeHead(502).end();
+        });
+        // The browser closed its side (render timeout, context closed, ...):
+        // release the upstream socket immediately.
+        res.on('close', () => {
+            finish();
+            if (!res.writableFinished) upstream.destroy();
         });
         req.pipe(upstream);
     });
@@ -92,17 +116,38 @@ function createEgressProxy({ guard, log = () => {} }) {
             clientSocket.end(`HTTP/1.1 403 Forbidden\r\n${BLOCKED_HEADER}: 1\r\n\r\n`);
             return;
         }
+        if (clientSocket.destroyed) return;
         const upstream = net.connect({ host: addr.address, port: authority.port, family: addr.family });
+        const pair = { clientSocket, upstream };
+        tunnels.add(pair);
+        const teardown = () => {
+            tunnels.delete(pair);
+            upstream.destroy();
+            clientSocket.destroy();
+        };
+        // Idle timeout on both ends; covers a stalled connect as well.
+        upstream.setTimeout(timeoutMs, teardown);
+        clientSocket.setTimeout(timeoutMs, teardown);
+        let established = false;
         upstream.once('connect', () => {
+            established = true;
             clientSocket.write('HTTP/1.1 200 Connection Established\r\n\r\n');
             if (head && head.length) upstream.write(head);
             upstream.pipe(clientSocket);
             clientSocket.pipe(upstream);
         });
-        upstream.on('error', () => {
-            if (clientSocket.writable) clientSocket.end('HTTP/1.1 502 Bad Gateway\r\n\r\n');
+        upstream.on('error', () => {});
+        upstream.on('close', () => {
+            if (!established && clientSocket.writable) {
+                // Could not reach the target: answer the CONNECT, then let
+                // the client close (its idle timeout still applies).
+                tunnels.delete(pair);
+                clientSocket.end('HTTP/1.1 502 Bad Gateway\r\n\r\n');
+                return;
+            }
+            teardown();
         });
-        clientSocket.on('close', () => upstream.destroy());
+        clientSocket.on('close', teardown);
     });
 
     // Plain (non-CONNECT) upgrade requests are not supported.
@@ -119,8 +164,12 @@ function createEgressProxy({ guard, log = () => {} }) {
                 server.listen(port, host, () => resolve(server.address()));
             });
         },
+        // For tests/diagnostics: open CONNECT tunnels.
+        openTunnels() { return tunnels.size; },
         close() {
             return new Promise((resolve) => {
+                for (const t of tunnels) { t.upstream.destroy(); t.clientSocket.destroy(); }
+                tunnels.clear();
                 server.closeAllConnections && server.closeAllConnections();
                 server.close(() => resolve());
             });
