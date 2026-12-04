@@ -1,14 +1,20 @@
 {
   "name": "web-screenshot",
-  "version": "0.0.1",
+  "version": "1.1.0",
+  "private": true,
+  "description": "Stateless microservice that renders a PNG preview of a public URL",
+  "main": "screenshot.js",
+  "scripts": {
+    "start": "node screenshot.js",
+    "test": "node --test test/*.test.js"
+  },
   "dependencies": {
-    "base64-stream": "^1.0.0",
-    "express": "^4.21.2",
-    "puppeteer": "^24.1.0",
-    "sharp": "^0.33.5",
-    "webshot": "^0.18.0"
+    "express": "^5.3.0",
+    "ipaddr.js": "^2.5.0",
+    "puppeteer": "^26.0.0",
+    "sharp": "^0.35.6"
   },
   "engines": {
-    "node": ">=6.10.1"
+    "node": ">=22.12.0"
   }
 }
