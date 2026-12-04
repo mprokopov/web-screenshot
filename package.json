@@ -1,6 +1,6 @@
 {
   "name": "web-screenshot",
-  "version": "1.1.0",
+  "version": "2.0.0",
   "private": true,
   "description": "Stateless microservice that renders a PNG preview of a public URL",
   "main": "screenshot.js",
