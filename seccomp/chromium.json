@@ -1249,12 +1249,39 @@
     },
     {
       "names": [
-        "clone",
-        "clone3",
+        "clone"
+      ],
+      "action": "SCMP_ACT_ALLOW",
+      "args": [
+        {
+          "index": 0,
+          "value": 235012096,
+          "valueTwo": 0,
+          "op": "SCMP_CMP_MASKED_EQ"
+        }
+      ],
+      "excludes": {
+        "arches": [
+          "s390",
+          "s390x"
+        ]
+      },
+      "comment": "chromium sandbox: allow CLONE_NEWUSER|CLONE_NEWPID|CLONE_NEWNET only (mount/uts/ipc/cgroup namespaces stay blocked); clone3 keeps returning ENOSYS"
+    },
+    {
+      "names": [
         "unshare"
       ],
       "action": "SCMP_ACT_ALLOW",
-      "comment": "chromium user-namespace sandbox"
+      "args": [
+        {
+          "index": 0,
+          "value": 235012096,
+          "valueTwo": 0,
+          "op": "SCMP_CMP_MASKED_EQ"
+        }
+      ],
+      "comment": "chromium sandbox: same namespace restriction as clone"
     }
   ]
 }
